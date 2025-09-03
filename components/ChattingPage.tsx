@@ -172,17 +172,29 @@ export default function FixedRealTimeChatPage() {
     })
     pusherRef.current = pusher
 
-    const channelName = `user-${userId}`
+    // FIXED: Use the correct channel name format to match your API
+    const channelName = `private-user-${userId}`
     const channel = pusher.subscribe(channelName)
     channelRef.current = channel
 
     // Bind to 'new-message' event for real-time message reception
-    channel.bind('new-message', (data: ChatMessage) => {
+    channel.bind('new-message', (data: any) => {
       console.log('New message received:', data);
       console.log('Current selectedUserId from ref:', selectedUserIdRef.current);
       
+      // FIXED: Transform the message to match your component's expected format
+      const transformedMessage: ChatMessage = {
+        id: data.id,
+        senderId: data.senderId,
+        receiverId: data.receiverId,
+        message: data.message,
+        timestamp: data.timestamp,
+        senderProfile: data.sender?.profile,
+        receiverProfile: data.receiver?.profile,
+      };
+      
       // Determine the other user in the conversation
-      const otherUserId = data.senderId === userId ? data.receiverId : data.senderId;
+      const otherUserId = transformedMessage.senderId === userId ? transformedMessage.receiverId : transformedMessage.senderId;
       console.log('Other user in conversation:', otherUserId);
       
       // Update messages if this message involves the currently selected chat
@@ -192,12 +204,12 @@ export default function FixedRealTimeChatPage() {
         console.log('Message is for current chat, adding to messages');
         setMessages(prev => {
           // Avoid duplicate messages
-          if (prev.find(msg => msg.id === data.id)) {
+          if (prev.find(msg => msg.id === transformedMessage.id)) {
             console.log('Duplicate message, skipping');
             return prev;
           }
-          console.log('Adding message to current chat:', data);
-          return [...prev, data];
+          console.log('Adding message to current chat:', transformedMessage);
+          return [...prev, transformedMessage];
         });
       } else {
         console.log('Message is not for current chat, currentSelectedUserId:', currentSelectedUserId, 'otherUserId:', otherUserId);
@@ -211,11 +223,11 @@ export default function FixedRealTimeChatPage() {
         if (existingChatIndex >= 0) {
           // Update existing chat
           const updatedPreviews = [...prev];
-          const shouldIncrementUnread = (otherUserId !== currentSelectedUserId) && (data.senderId !== userId);
+          const shouldIncrementUnread = (otherUserId !== currentSelectedUserId) && (transformedMessage.senderId !== userId);
           
           updatedPreviews[existingChatIndex] = {
             ...updatedPreviews[existingChatIndex],
-            lastMessage: data,
+            lastMessage: transformedMessage,
             unreadCount: shouldIncrementUnread ? updatedPreviews[existingChatIndex].unreadCount + 1 : updatedPreviews[existingChatIndex].unreadCount,
           };
           
@@ -224,11 +236,11 @@ export default function FixedRealTimeChatPage() {
           // Create new chat preview if it doesn't exist
           const user = users.find(u => u.userId === otherUserId);
           if (user) {
-            const shouldIncrementUnread = (otherUserId !== currentSelectedUserId) && (data.senderId !== userId);
+            const shouldIncrementUnread = (otherUserId !== currentSelectedUserId) && (transformedMessage.senderId !== userId);
             const newChatPreview = {
               userId: otherUserId,
               profile: user,
-              lastMessage: data,
+              lastMessage: transformedMessage,
               unreadCount: shouldIncrementUnread ? 1 : 0,
             };
             return [...prev, newChatPreview];
@@ -294,13 +306,22 @@ export default function FixedRealTimeChatPage() {
       
       const sentMessage = await res.json()
 
+      // FIXED: Transform the API response to match component format
+      const transformedMessage: ChatMessage = {
+        id: sentMessage.id,
+        senderId: sentMessage.senderId,
+        receiverId: sentMessage.receiverId,
+        message: sentMessage.message,
+        timestamp: sentMessage.timestamp,
+        senderProfile: sentMessage.sender?.profile,
+        receiverProfile: sentMessage.receiver?.profile,
+      };
+
       // Replace optimistic message with actual message
       setMessages(prev =>
-        prev.map(msg => (msg.id === tempMessageId ? sentMessage : msg))
+        prev.map(msg => (msg.id === tempMessageId ? transformedMessage : msg))
       )
 
-      // The real-time handler will update chat previews, so we don't need to do it here
-      // unless real-time is not working for some reason
       toast.success('Message sent')
     } catch (err) {
       console.error('Send message error:', err)
@@ -401,7 +422,7 @@ export default function FixedRealTimeChatPage() {
   }
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-[100%]">
       {/* Sidebar with users and chat previews */}
       <aside className="w-80 border-r border-gray-300 flex flex-col">
         <div className="p-4">
@@ -416,6 +437,40 @@ export default function FixedRealTimeChatPage() {
           </div>
         </div>
         <div className="flex-grow overflow-y-auto">
+          {/* Chat Previews First */}
+          {chatPreviews.length > 0 && (
+            <>
+              <h3 className="text-sm font-semibold px-4 pt-2 text-gray-500">Recent Chats</h3>
+              {chatPreviews.map(preview => (
+                <button
+                  key={`chat-${preview.userId}`}
+                  onClick={() => handleUserSelect(preview.userId)}
+                  className={clsx(
+                    'w-full flex items-center p-3 text-left hover:bg-gray-100 focus:outline-none border-b border-gray-100',
+                    selectedUserId === preview.userId && 'bg-blue-50 border-blue-200'
+                  )}
+                >
+                  <User className="w-8 h-8 mr-3 text-gray-600 flex-shrink-0" />
+                  <div className="flex-grow min-w-0">
+                    <div className="flex items-center justify-between">
+                      <p className="font-medium text-gray-900 truncate">{preview.profile.fullName}</p>
+                      {preview.unreadCount > 0 && (
+                        <span className="bg-blue-500 text-white text-xs rounded-full px-2 py-1 ml-2">
+                          {preview.unreadCount}
+                        </span>
+                      )}
+                    </div>
+                    {preview.lastMessage && (
+                      <p className="text-sm text-gray-500 truncate">
+                        {preview.lastMessage.message}
+                      </p>
+                    )}
+                  </div>
+                </button>
+              ))}
+            </>
+          )}
+          
           {/* All Users */}
           <h3 className="text-sm font-semibold px-4 pt-2 text-gray-500">All Users</h3>
           {filteredUsers.length === 0 ? (

@@ -58,7 +58,7 @@ model WithdrawalRequest {
   profileId  String
   amount     Float
   reason     String?
-  status     String    @default("pending") 
+  status     String    @default("pending")
   reviewedAt DateTime?
   createdAt  DateTime  @default(now())
 
@@ -136,7 +136,7 @@ model EquityPerformance {
   profileId     String
   recordedAt    DateTime    @default(now())
   accountNumber Int
-  accountType   AccountType 
+  accountType   AccountType
 
   orders Int
   fills  Int
@@ -191,10 +191,10 @@ model OptionsPerformance {
   profileId     String
   recordedAt    DateTime    @default(now())
   accountNumber Int
-  accountType   AccountType 
-  orders Int
-  fills  Int
-  qty    Int
+  accountType   AccountType
+  orders        Int
+  fills         Int
+  qty           Int
 
   startCash       Float
   startUnrealized Float
@@ -245,7 +245,7 @@ model IntradayPerformance {
   profileId     String
   recordedAt    DateTime    @default(now())
   accountNumber Int
-  accountType   AccountType 
+  accountType   AccountType
 
   orders Int
   fills  Int
@@ -300,7 +300,7 @@ model TotalPerformance {
   profileId     String
   recordedAt    DateTime    @default(now())
   accountNumber Int
-  accountType   AccountType 
+  accountType   AccountType
 
   orders Int
   fills  Int
@@ -349,3 +349,17 @@ model TotalPerformance {
 
   profile Profile @relation(fields: [profileId], references: [id])
 }
+
+model UserPerformance {
+  id            String   @id @default(uuid())
+  profileId     String
+  recordedAt    DateTime @default(now())
+  sequence      Int      // 👈 NEW
+  accountNumber Int
+  totalWork     Int
+  share         Int
+  income        Int
+  endBalance    Int
+}
+
+

@@ -1,5 +1,6 @@
+// app/api/chat/send/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { pusherServer } from '@/lib/pusher-server'
+import { pusherServer, isPusherConfigured } from '@/lib/pusher-server'
 import { prisma } from '@/lib/prisma'
 import { jwtVerify } from 'jose'
 import { getTokenFromCookie } from '@/lib/utils'
@@ -8,11 +9,11 @@ import { JWT_SECRET } from '@/lib/constants'
 export async function POST(req: NextRequest) {
   try {
     // Step 1: Get & verify token from cookies
-    const token = getTokenFromCookie(req) // must handle NextRequest
+    const token = getTokenFromCookie(req)
     if (!token) {
       return NextResponse.json({ error: 'Unauthorized: No token' }, { status: 401 })
     }
-
+    
     const { payload } = await jwtVerify(token, JWT_SECRET)
     const senderId = payload.userId as string
 
@@ -44,14 +45,26 @@ export async function POST(req: NextRequest) {
       },
     })
 
-    // Step 3: Notify both users via Pusher
-    const channelForReceiver = `private-user-${receiverId}`
-    const channelForSender = `private-user-${senderId}`
-
-    await Promise.all([
-      pusherServer.trigger(channelForReceiver, 'new-message', newMessage),
-      pusherServer.trigger(channelForSender, 'new-message', newMessage),
-    ])
+    // Step 3: Send real-time notifications (only if Pusher is configured)
+    if (isPusherConfigured()) {
+      try {
+        const channelForReceiver = `private-user-${receiverId}`
+        const channelForSender = `private-user-${senderId}`
+        
+        await Promise.all([
+          pusherServer.trigger(channelForReceiver, 'new-message', newMessage),
+          pusherServer.trigger(channelForSender, 'new-message', newMessage),
+        ])
+        
+        console.log('✅ Real-time notifications sent successfully')
+      } catch (pusherError) {
+        console.error('❌ Failed to send real-time notifications:', pusherError)
+        // Don't fail the entire request if Pusher fails
+        // The message is already saved to the database
+      }
+    } else {
+      console.warn('⚠️ Pusher not configured - real-time notifications disabled')
+    }
 
     return NextResponse.json(newMessage, { status: 200 })
   } catch (err) {

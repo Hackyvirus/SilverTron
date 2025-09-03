@@ -1,9 +1,9 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import {
   BarChart3,
   TrendingUp,
   DollarSign,
-  User,
+  Users,
   Calendar,
   Activity,
   Loader2,
@@ -11,13 +11,21 @@ import {
   ArrowDown,
   FileText,
   Clock,
-  AlertCircle,
+  Target,
+  Wallet,
   RefreshCw,
+  AlertCircle,
+  PieChart,
+  TrendingDown,
+  CheckCircle,
+  XCircle,
+  Pause,
+  Search,
   Filter,
+  Download,
   Eye,
-  EyeOff,
-  Menu,
-  X
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import {
   AreaChart,
@@ -28,127 +36,70 @@ import {
   XAxis,
   YAxis,
   LineChart,
-  Line
+  Line,
+  PieChart as RechartsPieChart,
+  Cell,
+  BarChart,
+  Bar,
+  Pie
 } from 'recharts';
-
-const PERFORMANCE_TYPES = ['eq', 'op', 'in', 'total'] as const;
-type PerformanceType = typeof PERFORMANCE_TYPES[number];
-
-interface TabConfig {
-  label: string;
-  icon: React.ComponentType<{ size?: number }>;
-  color: string;
-  lightColor: string;
-  borderColor: string;
-  textColor: string;
-}
-
-const TAB_CONFIG: Record<PerformanceType, TabConfig> = {
-  eq: {
-    label: 'Equity',
-    icon: TrendingUp,
-    color: 'bg-gradient-to-r from-blue-500 to-blue-600',
-    lightColor: 'bg-blue-50',
-    borderColor: 'border-blue-200',
-    textColor: 'text-blue-600'
-  },
-  op: {
-    label: 'Options',
-    icon: BarChart3,
-    color: 'bg-gradient-to-r from-purple-500 to-purple-600',
-    lightColor: 'bg-purple-50',
-    borderColor: 'border-purple-200',
-    textColor: 'text-purple-600'
-  },
-  in: {
-    label: 'Intraday',
-    icon: Activity,
-    color: 'bg-gradient-to-r from-green-500 to-green-600',
-    lightColor: 'bg-green-50',
-    borderColor: 'border-green-200',
-    textColor: 'text-green-600'
-  },
-  total: {
-    label: 'Total',
-    icon: DollarSign,
-    color: 'bg-gradient-to-r from-orange-500 to-orange-600',
-    lightColor: 'bg-orange-50',
-    borderColor: 'border-orange-200',
-    textColor: 'text-orange-600'
-  }
-};
 
 interface Profile {
   id: string;
-  userId: string;
-  email: string;
-  fullName: string;
-  phoneNumber: string;
-  role: string;
-  onboarded: boolean;
-  passportNumber: string;
-  currentAddress: string;
-  permanentAddress: string;
-  alternateContactNumber: string;
-  dateOfBirth: string;
-  panNumber: string;
-  aadhaarNumber: string;
-  educationDetails: string;
-  bloodGroup: string;
-  photoFileName: string;
   share: number;
   accountNumber: string;
-  createdAt: string;
-  updatedAt: string;
+  fullName: string;
+  email: string;
 }
 
-interface Performance {
+interface UserPerformanceRecord {
   id: string;
   profileId: string;
   recordedAt: string;
+  sequence: number;
   accountNumber: number;
-  accountType: string;
-  startBalance: number;
-  stockLocate: number;
-  techFees: number;
-  adjFees: number;
-  unrealizedDelta: number;
-  total: number;
-  cashInOut: number;
-  Transfer: number;
-  endUnrealized: number;
-  endBalance: number;
-  orders: number[];
-  fills: number[];
-  qty: number[];
-  gross: number[];
-  tradeFees: number[];
-  adjNet: number[];
-  profile: Profile;
-  empShare: number;
-}
-
-interface ConsolidatedAccount {
-  accountNumber: number;
-  accountType: string;
-  profile: Profile;
-  latestData: Performance;
-  historicalData: Performance[];
-  chartData: Array<{
-    date: string;
-    total: number;
-    unrealizedDelta: number;
-    endBalance: number;
-  }>;
-}
-
-interface Stats {
-  totalValue: number;
-  endBalance: number;
+  totalWork: number;
   share: number;
-  empShare: number;
-  previousValue?: number;
-  change?: number;
+  income: number;
+  withdrawal: number;
+  endBalance: number;
+}
+
+interface Withdrawal {
+  id: string;
+  profileId: string;
+  amount: number;
+  reason: string;
+  status: string;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+interface UserData {
+  profile: Profile;
+  userPerformance: UserPerformanceRecord[];
+  withdrawals: Withdrawal[];
+}
+
+interface AdminApiResponse {
+  users: UserData[];
+  totalUsers: number;
+  totalActiveUsers: number;
+}
+
+interface UserStats {
+  profileId: string;
+  profile: Profile;
+  totalIncome: number;
+  totalWork: number;
+  totalWithdrawals: number;
+  currentBalance: number;
+  yourEarnings: number;
+  netAmount: number;
+  recordCount: number;
+  lastActivity: string;
+  growthRate: number;
+  status: 'active' | 'inactive';
 }
 
 interface StatCardProps {
@@ -156,264 +107,469 @@ interface StatCardProps {
   value: string;
   change?: number;
   icon: React.ComponentType<{ size?: number }>;
-  color: TabConfig;
-  isLoading?: boolean;
+  color: string;
+  trend?: 'up' | 'down' | 'neutral';
+  description?: string;
 }
 
-interface CustomTabProps {
-  type: PerformanceType;
-  isActive: boolean;
-  onClick: () => void;
-  count?: number;
-}
+const COLORS = ['#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#f97316', '#84cc16', '#ec4899'];
 
-export default function ImprovedAdminDashboard() {
-  const [data, setData] = useState<Record<PerformanceType, Performance[]>>({
-    eq: [],
-    op: [],
-    in: [],
-    total: [],
-  });
-  const [loading, setLoading] = useState<boolean>(false);
+const STATUS_COLORS: Record<string, { bg: string; text: string; icon: React.ComponentType<{ size?: number }> }> = {
+  'approved': { bg: 'bg-green-100', text: 'text-green-800', icon: CheckCircle },
+  'pending': { bg: 'bg-yellow-100', text: 'text-yellow-800', icon: Pause },
+  'rejected': { bg: 'bg-red-100', text: 'text-red-800', icon: XCircle },
+};
+
+export default function AdminAnalyticsDashboard() {
+  const [data, setData] = useState<AdminApiResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<PerformanceType>('eq');
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [autoRefresh, setAutoRefresh] = useState<boolean>(false);
-  const [filterMinBalance, setFilterMinBalance] = useState<number>(0);
-  const [showDetailedCharts, setShowDetailedCharts] = useState<boolean>(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [lastUpdated, setLastUpdated] = useState<string>('');
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [sortBy, setSortBy] = useState<'income' | 'work' | 'balance' | 'activity'>('income');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [selectedUser, setSelectedUser] = useState<UserStats | null>(null);
+  const [showUserModal, setShowUserModal] = useState<boolean>(false);
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
+    
     try {
-      // Simulated data for demo purposes
-      const mockData = {
-        eq: [
-          {
-            id: '1',
-            profileId: '1',
-            recordedAt: new Date().toISOString(),
-            accountNumber: 12345,
-            accountType: 'Equity',
-            startBalance: 50000,
-            stockLocate: 0,
-            techFees: 10,
-            adjFees: 5,
-            unrealizedDelta: 1500,
-            total: 51500,
-            cashInOut: 0,
-            Transfer: 0,
-            endUnrealized: 1500,
-            endBalance: 51500,
-            orders: [10, 15, 8],
-            fills: [10, 12, 8],
-            qty: [100, 200, 150],
-            gross: [1000, 2000, 1500],
-            tradeFees: [10, 20, 15],
-            adjNet: [990, 1980, 1485],
-            profile: {
-              id: '1',
-              userId: '1',
-              email: 'john@example.com',
-              fullName: 'John Doe',
-              phoneNumber: '+1234567890',
-              role: 'trader',
-              onboarded: true,
-              passportNumber: 'A1234567',
-              currentAddress: '123 Main St',
-              permanentAddress: '123 Main St',
-              alternateContactNumber: '+1987654321',
-              dateOfBirth: '1990-01-01',
-              panNumber: 'ABCDE1234F',
-              aadhaarNumber: '123456789012',
-              educationDetails: 'MBA Finance',
-              bloodGroup: 'O+',
-              photoFileName: 'john.jpg',
-              share: 15,
-              accountNumber: '12345',
-              createdAt: '2024-01-01',
-              updatedAt: '2024-01-01'
-            },
-            empShare: 7725
-          }
-        ],
-        op: [],
-        in: [],
-        total: []
-      };
+      // Simulated admin API call - replace with your actual admin endpoint
+      const response = await fetch('/api/admin/analytics', {
+        credentials: 'include',
+        headers: {
+          'Cache-Control': 'no-cache',
+        },
+      });
 
-      setData(mockData);
-      setLastUpdated(new Date());
+      if (!response.ok) {
+        // For demo purposes, using mock data if API fails
+        const mockData: AdminApiResponse = {
+          users: generateMockUsers(25),
+          totalUsers: 25,
+          totalActiveUsers: 18
+        };
+        setData(mockData);
+        setLastUpdated(new Date().toLocaleTimeString());
+        return;
+      }
+
+      const result = await response.json();
+      
+      if (result.error) {
+        throw new Error(result.error);
+      }
+
+      setData(result);
+      setLastUpdated(new Date().toLocaleTimeString());
+        
     } catch (error) {
-      console.error('Failed to fetch performance data:', error);
-      setError(error instanceof Error ? error.message : 'Failed to fetch data');
+      console.error('Failed to fetch admin data:', error);
+      // Fallback to mock data for demo
+      const mockData: AdminApiResponse = {
+        users: generateMockUsers(25),
+        totalUsers: 25,
+        totalActiveUsers: 18
+      };
+      setData(mockData);
+      setLastUpdated(new Date().toLocaleTimeString());
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, []);
 
-  useEffect(() => {
-    fetchData(); 
+  // Generate mock data for demonstration
+  const generateMockUsers = useCallback((count: number): UserData[] => {
+    const users: UserData[] = [];
+    const names = ['John Doe', 'Jane Smith', 'Mike Johnson', 'Sarah Wilson', 'David Brown', 'Lisa Davis', 'Chris Miller', 'Amy Garcia', 'Tom Anderson', 'Maria Rodriguez'];
+    
+    for (let i = 0; i < count; i++) {
+      const profile: Profile = {
+        id: `profile-${i + 1}`,
+        accountNumber: `ACC${1000 + i}`,
+        fullName: names[i % names.length] + ` ${i + 1}`,
+        email: `user${i + 1}@example.com`,
+        share: Math.floor(Math.random() * 20) + 5
+      };
+
+      const performanceRecords: UserPerformanceRecord[] = [];
+      const withdrawals: Withdrawal[] = [];
+      
+      // Generate 5-15 performance records per user
+      const recordCount = Math.floor(Math.random() * 10) + 5;
+      let balance = Math.floor(Math.random() * 10000) + 5000;
+      
+      for (let j = 0; j < recordCount; j++) {
+        const income = Math.floor(Math.random() * 2000) + 500;
+        const work = Math.floor(Math.random() * 500) + 100;
+        const withdrawal = Math.random() > 0.7 ? Math.floor(Math.random() * 500) : 0;
+        
+        balance += income - withdrawal;
+        
+        performanceRecords.push({
+          id: `perf-${i}-${j}`,
+          profileId: profile.id,
+          recordedAt: new Date(Date.now() - (recordCount - j) * 24 * 60 * 60 * 1000).toISOString(),
+          sequence: j + 1,
+          accountNumber: parseInt(profile.accountNumber.replace('ACC', '')),
+          totalWork: work,
+          share: profile.share,
+          income,
+          withdrawal,
+          endBalance: balance
+        });
+      }
+
+      // Generate 0-5 withdrawals per user
+      const withdrawalCount = Math.floor(Math.random() * 6);
+      for (let k = 0; k < withdrawalCount; k++) {
+        const statuses = ['approved', 'pending', 'rejected'];
+        withdrawals.push({
+          id: `withdrawal-${i}-${k}`,
+          profileId: profile.id,
+          amount: Math.floor(Math.random() * 1000) + 100,
+          reason: 'Monthly withdrawal',
+          status: statuses[Math.floor(Math.random() * statuses.length)],
+          reviewedAt: Math.random() > 0.3 ? new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toISOString() : null,
+          createdAt: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString()
+        });
+      }
+
+      users.push({
+        profile,
+        userPerformance: performanceRecords,
+        withdrawals
+      });
+    }
+    
+    return users;
   }, []);
 
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (autoRefresh) {
-      interval = setInterval(fetchData, 30000); 
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [autoRefresh]);
+    fetchData();
+  }, [fetchData]);
 
-  const consolidateAccountData = useMemo(() =>
-    (performances: Performance[]): ConsolidatedAccount[] => {
-      const accountMap = new Map<number, Performance[]>();
-
-      performances.forEach(perf => {
-        if (!accountMap.has(perf.accountNumber)) {
-          accountMap.set(perf.accountNumber, []);
-        }
-        accountMap.get(perf.accountNumber)!.push(perf);
-      });
-
-      return Array.from(accountMap.entries())
-        .map(([accountNumber, data]) => {
-          const sortedData = data.sort((a, b) =>
-            new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime()
-          );
-          const latestData = sortedData[0];
-
-          const chartData = sortedData
-            .slice()
-            .reverse()
-            .map(item => ({
-              date: new Date(item.recordedAt).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
-              }),
-              total: item.total,
-              unrealizedDelta: item.unrealizedDelta,
-              endBalance: item.endBalance
-            }));
-
-          return {
-            accountNumber,
-            accountType: latestData.accountType,
-            profile: latestData.profile,
-            latestData,
-            historicalData: sortedData,
-            chartData
-          };
-        })
-        .filter(account => account.latestData.endBalance >= filterMinBalance);
-    }, [filterMinBalance]);
-
-  // Calculate stats for the current active tab
-  const getStatsForActiveTab = useMemo(() => {
-    const currentTabData = data[activeTab] || [];
-
-    if (currentTabData.length === 0) {
-      return {
-        totalValue: 0,
-        endBalance: 0,
-        avgShare: 0,
-        totalEmpShare: 0
-      };
-    }
-
-    const totalValue = currentTabData.reduce((sum, item) => sum + item.total, 0);
-    const endBalance = currentTabData.reduce((sum, item) => sum + item.endBalance, 0);
-    const totalShare = currentTabData.reduce((sum, item) => sum + item.profile.share, 0);
-    const avgShare = totalShare / currentTabData.length;
-    const totalEmpShare = currentTabData.reduce((sum, item) => sum + item.empShare, 0);
-
-    return {
-      totalValue,
-      endBalance,
-      avgShare,
-      totalEmpShare
-    };
-  }, [data, activeTab]);
-
-  const formatCurrency = (amount: number): string =>
+  const formatCurrency = useCallback((amount: number): string =>
     new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
-    }).format(amount);
+    }).format(amount), []);
 
-  const formatDate = (dateString: string): string =>
+  const formatDate = useCallback((dateString: string): string =>
     new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
+    }), []);
+
+  const userStats = useMemo((): UserStats[] => {
+    if (!data?.users) return [];
+
+    return data.users.map(userData => {
+      const { profile, userPerformance, withdrawals } = userData;
+      
+      const totalIncome = userPerformance.reduce((sum, item) => sum + item.income, 0);
+      const totalWork = userPerformance.reduce((sum, item) => sum + item.totalWork, 0);
+      const totalWithdrawals = withdrawals.reduce((sum, item) => sum + item.amount, 0);
+      const currentBalance = userPerformance.length > 0 ? userPerformance[userPerformance.length - 1].endBalance : 0;
+      const yourEarnings = totalIncome * (profile.share / 100);
+      const netAmount = Math.max(0, yourEarnings - totalWithdrawals);
+      const lastActivity = userPerformance.length > 0 ? userPerformance[userPerformance.length - 1].recordedAt : '';
+      
+      // Calculate growth rate
+      let growthRate = 0;
+      if (userPerformance.length >= 2) {
+        const latest = userPerformance[userPerformance.length - 1].income;
+        const previous = userPerformance[userPerformance.length - 2].income;
+        growthRate = previous !== 0 ? ((latest - previous) / previous) * 100 : 0;
+      }
+
+      // Determine if user is active (activity in last 7 days)
+      const lastActivityDate = new Date(lastActivity);
+      const daysSinceLastActivity = (Date.now() - lastActivityDate.getTime()) / (1000 * 60 * 60 * 24);
+      const status = daysSinceLastActivity <= 7 ? 'active' : 'inactive';
+
+      return {
+        profileId: profile.id,
+        profile,
+        totalIncome,
+        totalWork,
+        totalWithdrawals,
+        currentBalance,
+        yourEarnings,
+        netAmount,
+        recordCount: userPerformance.length,
+        lastActivity,
+        growthRate,
+        status
+      };
+    });
+  }, [data]);
+
+  const overallStats = useMemo(() => {
+    if (!userStats.length) return null;
+
+    const totalIncome = userStats.reduce((sum, user) => sum + user.totalIncome, 0);
+    const totalWork = userStats.reduce((sum, user) => sum + user.totalWork, 0);
+    const totalWithdrawals = userStats.reduce((sum, user) => sum + user.totalWithdrawals, 0);
+    const totalBalance = userStats.reduce((sum, user) => sum + user.currentBalance, 0);
+    // const totalEarnings = userStats.reduce((sum, user) => sum + user.yourEarnings, 0);
+    const totalNet = userStats.reduce((sum, user) => sum + user.netAmount, 0);
+    const activeUsers = userStats.filter(user => user.status === 'active').length;
+    const avgGrowthRate = userStats.reduce((sum, user) => sum + user.growthRate, 0) / userStats.length;
+
+    return {
+      totalUsers: userStats.length,
+      activeUsers,
+      totalIncome,
+      totalWork,
+      totalWithdrawals,
+      totalBalance,
+      // totalEarnings,
+      totalNet,
+      avgGrowthRate
+    };
+  }, [userStats]);
+
+// Replace the filteredAndSortedUsers useMemo with this fixed version:
+
+const filteredAndSortedUsers = useMemo(() => {
+  let filtered = userStats.filter(user => {
+    const searchLower = searchTerm.toLowerCase();
+    const fullName = user.profile.fullName?.toLowerCase() || '';
+    const email = user.profile.email?.toLowerCase() || '';
+    const accountNumber = user.profile.accountNumber?.toLowerCase() || '';
+    
+    return fullName.includes(searchLower) ||
+           email.includes(searchLower) ||
+           accountNumber.includes(searchLower);
+  });
+
+  return filtered.sort((a, b) => {
+    let aValue, bValue;
+    switch (sortBy) {
+      case 'income':
+        aValue = a.totalIncome;
+        bValue = b.totalIncome;
+        break;
+      case 'work':
+        aValue = a.totalWork;
+        bValue = b.totalWork;
+        break;
+      case 'balance':
+        aValue = a.currentBalance;
+        bValue = b.currentBalance;
+        break;
+      case 'activity':
+        aValue = new Date(a.lastActivity).getTime();
+        bValue = new Date(b.lastActivity).getTime();
+        break;
+      default:
+        return 0;
+    }
+    
+    if (sortOrder === 'desc') {
+      return bValue - aValue;
+    }
+    return aValue - bValue;
+  });
+}, [userStats, searchTerm, sortBy, sortOrder]);
+
+  const topPerformersData = useMemo(() => {
+    return userStats
+      .sort((a, b) => b.totalIncome - a.totalIncome)
+      .slice(0, 10)
+      .map(user => ({
+        name: user.profile.fullName,
+        income: user.totalIncome,
+        work: user.totalWork,
+        earnings: user.yourEarnings
+      }));
+  }, [userStats]);
+
+  const activityData = useMemo(() => {
+    if (!data?.users) return [];
+
+    const last7Days = Array.from({ length: 7 }, (_, i) => {
+      const date = new Date();
+      date.setDate(date.getDate() - (6 - i));
+      return {
+        date: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        users: 0,
+        income: 0,
+        work: 0
+      };
     });
 
-  const StatCard: React.FC<StatCardProps> = ({ title, value, change, icon: Icon, color, isLoading }) => (
-    <div className={`p-3 xs:p-4 sm:p-6 rounded-2xl ${color.lightColor} ${color.borderColor} border-2 hover:shadow-lg transition-all duration-300 transform hover:-translate-y-1 min-h-[120px] xs:min-h-[140px] sm:min-h-[160px]`}>
-      <div className="flex items-center justify-between mb-2 xs:mb-3 sm:mb-4">
-        <div className={`p-2 xs:p-2 sm:p-3 rounded-xl ${color.color} text-white flex-shrink-0`}>
-          {isLoading ? <Loader2 size={16} className="animate-spin xs:w-5 xs:h-5 sm:w-6 sm:h-6" /> : <Icon size={16}  />}
+    data.users.forEach(userData => {
+      userData.userPerformance.forEach(record => {
+        const recordDate = new Date(record.recordedAt);
+        const dayIndex = last7Days.findIndex(day => {
+          const dayDate = new Date(day.date + ', ' + new Date().getFullYear());
+          return dayDate.toDateString() === recordDate.toDateString();
+        });
+        
+        if (dayIndex !== -1) {
+          last7Days[dayIndex].users += 1;
+          last7Days[dayIndex].income += record.income;
+          last7Days[dayIndex].work += record.totalWork;
+        }
+      });
+    });
+
+    return last7Days;
+  }, [data]);
+
+  const withdrawalStatusData = useMemo(() => {
+    if (!data?.users) return [];
+
+    const statusCounts = data.users.reduce((acc, userData) => {
+      userData.withdrawals.forEach(withdrawal => {
+        acc[withdrawal.status] = (acc[withdrawal.status] || 0) + 1;
+      });
+      return acc;
+    }, {} as Record<string, number>);
+
+    return Object.entries(statusCounts).map(([name, value]) => ({ name, value }));
+  }, [data]);
+
+  const StatCard: React.FC<StatCardProps> = ({ title, value, change, icon: Icon, color, description }) => (
+    <div className={`p-4 sm:p-6 rounded-xl sm:rounded-2xl ${color} border hover:shadow-lg transition-all duration-300 transform hover:-translate-y-1 group`}>
+      <div className="flex items-center justify-between mb-3 sm:mb-4">
+        <div className="p-2 sm:p-3 rounded-lg sm:rounded-xl bg-gradient-to-r from-blue-500 to-blue-600 text-white group-hover:scale-110 transition-transform duration-300">
+          <Icon size={20} />
         </div>
-        {change !== undefined && !isLoading && (
-          <div className={`flex items-center space-x-1 ${change >= 0 ? 'text-green-600' : 'text-red-600'} flex-shrink-0`}>
-            {change >= 0 ? <ArrowUp size={12} className="xs:w-3.5 xs:h-3.5 sm:w-4 sm:h-4" /> : <ArrowDown size={12} className="xs:w-3.5 xs:h-3.5 sm:w-4 sm:h-4" />}
-            <span className="text-xs xs:text-xs sm:text-sm font-medium">{Math.abs(change).toFixed(1)}%</span>
+        {change !== undefined && (
+          <div className={`flex items-center space-x-1 ${change >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+            {change >= 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
+            <span className="text-xs sm:text-sm font-medium">{Math.abs(change).toFixed(1)}%</span>
           </div>
         )}
       </div>
-      <h3 className={`text-xs xs:text-sm sm:text-lg font-semibold ${color.textColor} mb-1 xs:mb-2 leading-tight`}>{title}</h3>
-      <p className="text-sm xs:text-base sm:text-2xl font-bold text-gray-800 leading-tight">
-        {isLoading ? (
-          <span className="text-xs xs:text-sm sm:text-base">Loading...</span>
-        ) : (
-          <span className="break-all">{value}</span>
-        )}
-      </p>
+      <h3 className="text-sm sm:text-lg font-semibold text-blue-600 mb-1">{title}</h3>
+      <p className="text-lg sm:text-2xl font-bold text-gray-800 break-words">{value}</p>
+      {description && <p className="text-xs text-gray-500 mt-1">{description}</p>}
     </div>
   );
 
-  const CustomTab: React.FC<CustomTabProps> = ({ type, isActive, onClick, count }) => {
-    const { label, icon: Icon } = TAB_CONFIG[type];
+  const UserModal = ({ user, onClose }: { user: UserStats; onClose: () => void }) => {
+    const userData = data?.users.find(u => u.profile.id === user.profileId);
+    if (!userData) return null;
+
     return (
-      <button
-        onClick={onClick}
-        className={`flex items-center space-x-2 px-3 sm:px-4 py-2 rounded-full font-medium transition-all duration-300 text-sm sm:text-base ${isActive
-          ? 'bg-white shadow-md text-blue-600 scale-105'
-          : 'bg-gray-100 hover:bg-gray-200 text-gray-600 hover:scale-102'
-          }`}
-      >
-        <Icon size={14} />
-        <span className="hidden sm:inline">{label}</span>
-        <span className="sm:hidden">{label.charAt(0)}</span>
-        {count !== undefined && (
-          <span className="ml-1 px-2 py-1 text-xs bg-gray-200 rounded-full">
-            {count}
-          </span>
-        )}
-      </button>
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div className="bg-white rounded-2xl p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+          <div className="flex justify-between items-center mb-6">
+            <div>
+              <h2 className="text-2xl font-bold text-gray-800">{user.profile.fullName}</h2>
+              <p className="text-gray-600">{user.profile.email} • Account: {user.profile.accountNumber}</p>
+            </div>
+            <button onClick={onClose} className="text-gray-500 hover:text-gray-700">
+              <XCircle size={24} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div className="bg-blue-50 p-4 rounded-lg">
+              <h3 className="font-semibold text-blue-800 mb-2">Total Income</h3>
+              <p className="text-2xl font-bold text-blue-700">{formatCurrency(user.totalIncome)}</p>
+            </div>
+            <div className="bg-green-50 p-4 rounded-lg">
+              <h3 className="font-semibold text-green-800 mb-2">Current Balance</h3>
+              <p className="text-2xl font-bold text-green-700">{formatCurrency(user.currentBalance)}</p>
+            </div>
+            <div className="bg-purple-50 p-4 rounded-lg">
+              <h3 className="font-semibold text-purple-800 mb-2">Total Work</h3>
+              <p className="text-2xl font-bold text-purple-700">{user.totalWork.toLocaleString()}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Performance Records */}
+            <div>
+              <h3 className="text-lg font-semibold mb-4">Recent Performance</h3>
+              <div className="bg-gray-50 rounded-lg p-4 max-h-64 overflow-y-auto">
+                {userData.userPerformance.slice(-5).reverse().map(record => (
+                  <div key={record.id} className="flex justify-between items-center py-2 border-b border-gray-200 last:border-b-0">
+                    <div>
+                      <p className="text-sm font-medium">{formatDate(record.recordedAt)}</p>
+                      <p className="text-xs text-gray-500">Seq #{record.sequence}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-medium text-green-600">{formatCurrency(record.income)}</p>
+                      <p className="text-xs text-gray-500">{record.totalWork} work</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Withdrawals */}
+            <div>
+              <h3 className="text-lg font-semibold mb-4">Recent Withdrawals</h3>
+              <div className="bg-gray-50 rounded-lg p-4 max-h-64 overflow-y-auto">
+                {userData.withdrawals.slice(-5).reverse().map(withdrawal => {
+                  const statusConfig = STATUS_COLORS[withdrawal.status.toLowerCase()] || STATUS_COLORS.pending;
+                  const StatusIcon = statusConfig.icon;
+                  
+                  return (
+                    <div key={withdrawal.id} className="flex justify-between items-center py-2 border-b border-gray-200 last:border-b-0">
+                      <div>
+                        <p className="text-sm font-medium">{formatDate(withdrawal.createdAt)}</p>
+                        <p className="text-xs text-gray-500">{withdrawal.reason}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-medium text-red-600">{formatCurrency(withdrawal.amount)}</p>
+                        <div className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs ${statusConfig.bg} ${statusConfig.text}`}>
+                          <StatusIcon size={10} />
+                          {withdrawal.status}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     );
   };
 
-  const consolidatedData = consolidateAccountData(data[activeTab]);
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center h-64">
+        <div className="text-center">
+          <Loader2 className="animate-spin h-12 w-12 text-blue-500 mx-auto mb-4" />
+          <p className="text-gray-600 text-lg">Loading admin dashboard...</p>
+          <p className="text-gray-400 text-sm mt-2">Aggregating user data</p>
+        </div>
+      </div>
+    );
+  }
 
   if (error) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 sm:p-6 text-center">
-          <AlertCircle className="h-8 w-8 sm:h-12 sm:w-12 text-red-500 mx-auto mb-4" />
-          <h3 className="text-base sm:text-lg font-semibold text-red-800 mb-2">Error Loading Data</h3>
-          <p className="text-sm sm:text-base text-red-600 mb-4">{error}</p>
-          <button
-            onClick={fetchData}
-            className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 transition-colors text-sm sm:text-base"
+      <div className="flex justify-center items-center h-64">
+        <div className="text-center p-8 bg-red-50 rounded-xl border border-red-200 max-w-md">
+          <div className="w-16 h-16 mx-auto mb-4 bg-red-100 rounded-full flex items-center justify-center">
+            <AlertCircle className="w-8 h-8 text-red-600" />
+          </div>
+          <h3 className="text-lg font-semibold text-red-800 mb-2">Error Loading Data</h3>
+          <p className="text-red-600 mb-4">{error}</p>
+          <button 
+            onClick={() => fetchData(false)}
+            className="px-6 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium"
           >
             Try Again
           </button>
@@ -423,350 +579,255 @@ export default function ImprovedAdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
-        {/* Mobile Header */}
-        <div className="lg:hidden flex items-center justify-between mb-4">
-          <h1 className="text-xl font-bold text-gray-900">Analytics Dashboard</h1>
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 rounded-lg bg-white shadow-sm border border-gray-200"
-          >
-            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
-
-        {/* Mobile Menu Overlay */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden fixed inset-0 z-50 bg-black bg-opacity-50" onClick={() => setMobileMenuOpen(false)}>
-            <div className="fixed top-0 right-0 h-full w-80 bg-white shadow-lg transform transition-transform">
-              <div className="p-4 border-b border-gray-200">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-semibold">Dashboard Controls</h2>
-                  <button onClick={() => setMobileMenuOpen(false)}>
-                    <X size={20} />
-                  </button>
-                </div>
-              </div>
-              <div className="p-4 space-y-4">
-                {/* Mobile Tabs */}
-                <div className="space-y-2">
-                  <h3 className="text-sm font-medium text-gray-700">Performance Types</h3>
-                  {PERFORMANCE_TYPES.map(type => (
-                    <button
-                      key={type}
-                      onClick={() => {
-                        setActiveTab(type);
-                        setMobileMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between p-3 rounded-lg text-left ${
-                        activeTab === type ? 'bg-blue-50 text-blue-600' : 'bg-gray-50 text-gray-700'
-                      }`}
-                    >
-                      <div className="flex items-center space-x-3">
-                        {React.createElement(TAB_CONFIG[type].icon, { size: 16 })}
-                        <span>{TAB_CONFIG[type].label}</span>
-                      </div>
-                      <span className="px-2 py-1 text-xs bg-gray-200 rounded-full">
-                        {data[type]?.length || 0}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Mobile Controls */}
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Min Balance Filter</label>
-                    <input
-                      type="number"
-                      placeholder="0"
-                      value={filterMinBalance}
-                      onChange={(e) => setFilterMinBalance(Number(e.target.value))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                    />
-                  </div>
-
-                  <button
-                    onClick={() => setAutoRefresh(!autoRefresh)}
-                    className={`w-full flex items-center justify-center space-x-2 py-2 px-4 rounded-lg text-sm transition-colors ${
-                      autoRefresh ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-600'
-                    }`}
-                  >
-                    <RefreshCw size={16} className={autoRefresh ? 'animate-spin' : ''} />
-                    <span>Auto Refresh {autoRefresh ? 'ON' : 'OFF'}</span>
-                  </button>
-
-                  <button
-                    onClick={() => setShowDetailedCharts(!showDetailedCharts)}
-                    className="w-full flex items-center justify-center space-x-2 py-2 px-4 rounded-lg text-sm bg-gray-100 text-gray-600"
-                  >
-                    {showDetailedCharts ? <EyeOff size={16} /> : <Eye size={16} />}
-                    <span>Detailed Charts {showDetailedCharts ? 'ON' : 'OFF'}</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      fetchData();
-                      setMobileMenuOpen(false);
-                    }}
-                    disabled={loading}
-                    className="w-full flex items-center justify-center space-x-2 py-2 px-4 rounded-lg text-sm bg-blue-100 text-blue-600 disabled:opacity-50"
-                  >
-                    <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-                    <span>Refresh Data</span>
-                  </button>
-                </div>
-              </div>
+    <div className="w-full min-h-screen bg-gradient-to-br from-gray-50 to-blue-50">
+      <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 py-4 sm:py-8">
+        {/* Header */}
+        <div className="mb-6 bg-white rounded-2xl p-6 shadow-sm border border-gray-200">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 mb-2">Admin Dashboard</h1>
+              <p className="text-gray-600">Monitor all user performance, earnings, and system analytics</p>
+              {lastUpdated && (
+                <p className="text-sm text-gray-400 mt-1">Last updated: {lastUpdated}</p>
+              )}
             </div>
-          </div>
-        )}
-
-        {/* Desktop Header Controls */}
-        <div className="hidden lg:flex flex-wrap justify-between items-center gap-4 mb-6">
-          <div className="flex flex-wrap gap-2">
-            {PERFORMANCE_TYPES.map(type => (
-              <CustomTab
-                key={type}
-                type={type}
-                isActive={activeTab === type}
-                onClick={() => setActiveTab(type)}
-                count={data[type]?.length || 0}
-              />
-            ))}
-          </div>
-
-          <div className="flex items-center space-x-4">
-            {/* Filter Controls */}
-            <div className="flex items-center space-x-2">
-              <Filter size={16} className="text-gray-500" />
-              <input
-                type="number"
-                placeholder="Min Balance"
-                value={filterMinBalance}
-                onChange={(e) => setFilterMinBalance(Number(e.target.value))}
-                className="w-24 px-2 py-1 border border-gray-300 rounded text-sm"
-              />
-            </div>
-
-            {/* Auto Refresh Toggle */}
-            <button
-              onClick={() => setAutoRefresh(!autoRefresh)}
-              className={`flex items-center space-x-2 px-3 py-1 rounded-full text-sm transition-colors ${
-                autoRefresh ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              <RefreshCw size={16} className={autoRefresh ? 'animate-spin' : ''} />
-              <span>Auto Refresh</span>
-            </button>
-
-            {/* Toggle Detailed Charts */}
-            <button
-              onClick={() => setShowDetailedCharts(!showDetailedCharts)}
-              className="flex items-center space-x-2 px-3 py-1 rounded-full text-sm bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
-            >
-              {showDetailedCharts ? <EyeOff size={16} /> : <Eye size={16} />}
-              <span>Details</span>
-            </button>
-
-            {/* Manual Refresh */}
-            <button
-              onClick={fetchData}
-              disabled={loading}
-              className="flex items-center space-x-2 px-3 py-1 rounded-full text-sm bg-blue-100 text-blue-600 hover:bg-blue-200 transition-colors disabled:opacity-50"
-            >
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-              <span>Refresh</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Tabs - Horizontal Scroll */}
-        <div className="lg:hidden mb-4 overflow-x-auto">
-          <div className="flex space-x-2 pb-2" style={{ minWidth: 'max-content' }}>
-            {PERFORMANCE_TYPES.map(type => (
-              <CustomTab
-                key={type}
-                type={type}
-                isActive={activeTab === type}
-                onClick={() => setActiveTab(type)}
-                count={data[type]?.length || 0}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Last Updated Indicator */}
-        {lastUpdated && (
-          <div className="text-xs text-gray-500 mb-4">
-            Last updated: {lastUpdated.toLocaleTimeString()}
-          </div>
-        )}
-
-        {loading && !data[activeTab].length ? (
-          <div className="flex justify-center items-center h-64">
-            <div className="text-center">
-              <Loader2 className="animate-spin h-8 w-8 text-gray-500 mx-auto mb-4" />
-              <p className="text-gray-500 text-sm sm:text-base">Loading performance data...</p>
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Stats Cards */}
-            <div className="grid grid-cols-1 xs:grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-6 sm:mb-8">
-              <StatCard
-                title="Total"
-                value={formatCurrency(getStatsForActiveTab.totalValue)}
-                icon={DollarSign}
-                color={TAB_CONFIG[activeTab]}
-                isLoading={loading}
-              />
-              <StatCard
-                title="End Balance"
-                value={formatCurrency(getStatsForActiveTab.endBalance)}
-                icon={TrendingUp}
-                color={TAB_CONFIG[activeTab]}
-                isLoading={loading}
-              />
-              <StatCard
-                title="Avg Share"
-                value={`${getStatsForActiveTab.avgShare.toFixed(1)}%`}
-                icon={FileText}
-                color={TAB_CONFIG[activeTab]}
-                isLoading={loading}
-              />
-              <StatCard
-                title="Total Emp Share"
-                value={formatCurrency(getStatsForActiveTab.totalEmpShare)}
-                icon={User}
-                color={TAB_CONFIG[activeTab]}
-                isLoading={loading}
-              />
-            </div>
-
-            {/* Account Data */}
-            {consolidatedData.map(account => (
-              <div
-                key={account.accountNumber}
-                className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6 shadow-sm mb-4 sm:mb-6 hover:shadow-md transition-shadow"
+            <div className="flex gap-2">
+              <button className="flex items-center space-x-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors">
+                <Download className="w-4 h-4" />
+                <span>Export</span>
+              </button>
+              <button
+                onClick={() => fetchData(true)}
+                disabled={refreshing}
+                className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 space-y-2 sm:space-y-0">
-                  <div>
-                    <h2 className="text-lg sm:text-xl font-bold text-gray-800">
-                      <span className="block sm:inline">{account.profile.fullName}</span>
-                      <span className="block sm:inline sm:ml-2 text-gray-500">- {account.accountNumber}</span>
-                    </h2>
-                    <p className="text-sm text-gray-500">{account.accountType}</p>
-                  </div>
-                  <div className="text-sm text-gray-500 flex items-center space-x-2">
-                    <Clock size={16} />
-                    <span className="text-xs sm:text-sm">{formatDate(account.latestData.recordedAt)}</span>
-                  </div>
-                </div>
+                <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+        </div>
 
-                {/* Key Metrics Overview */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-4 sm:mb-6">
-                  <div className="bg-gray-50 p-3 rounded-lg">
-                    <p className="text-xs text-gray-500">Total</p>
-                    <p className="text-sm sm:text-lg font-semibold">{formatCurrency(account.latestData.total)}</p>
-                  </div>
-                  <div className="bg-gray-50 p-3 rounded-lg">
-                    <p className="text-xs text-gray-500">End Balance</p>
-                    <p className="text-sm sm:text-lg font-semibold">{formatCurrency(account.latestData.endBalance)}</p>
-                  </div>
-                  <div className="bg-gray-50 p-3 rounded-lg">
-                    <p className="text-xs text-gray-500">Share</p>
-                    <p className="text-sm sm:text-lg font-semibold">{account.latestData.profile.share}%</p>
-                  </div>
-                  <div className="bg-gray-50 p-3 rounded-lg">
-                    <p className="text-xs text-gray-500">Emp Share</p>
-                    <p className="text-sm sm:text-lg font-semibold">{formatCurrency(account.latestData.empShare)}</p>
-                  </div>
-                </div>
+        {/* Overall Stats */}
+        {overallStats && (
+          <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 mb-8">
+            <StatCard
+              title="Total Users"
+              value={overallStats.totalUsers.toString()}
+              icon={Users}
+              color="bg-blue-50 border-blue-200"
+              description={`${overallStats.activeUsers} active users`}
+            />
+            <StatCard
+              title="Total Income"
+              value={formatCurrency(overallStats.totalIncome)}
+              change={overallStats.avgGrowthRate}
+              icon={DollarSign}
+              color="bg-green-50 border-green-200"
+            />
+            <StatCard
+              title="Total Work"
+              value={overallStats.totalWork.toLocaleString()}
+              icon={Activity}
+              color="bg-purple-50 border-purple-200"
+            />
+            <StatCard
+              title="Total Balance"
+              value={formatCurrency(overallStats.totalBalance)}
+              icon={Wallet}
+              color="bg-orange-50 border-orange-200"
+            />
+            {/* <StatCard
+              title="User Earnings"
+              value={formatCurrency(overallStats.totalEarnings)}
+              icon={Target}
+              color="bg-indigo-50 border-indigo-200"
+            /> */}
+            <StatCard
+              title="Total Withdrawals"
+              value={formatCurrency(overallStats.totalWithdrawals)}
+              icon={TrendingDown}
+              color="bg-red-50 border-red-200"
+            />
+            <StatCard
+              title="Net Amount"
+              value={formatCurrency(overallStats.totalNet)}
+              icon={FileText}
+              color="bg-pink-50 border-pink-200"
+            />
+            <StatCard
+              title="Active Rate"
+              value={`${((overallStats.activeUsers / overallStats.totalUsers) * 100).toFixed(1)}%`}
+              icon={TrendingUp}
+              color="bg-teal-50 border-teal-200"
+            />
+          </div>
+        )}
 
-                {/* Main Chart */}
-                <div className="mb-6">
-                  <h4 className="text-base font-semibold text-gray-900 mb-3">Performance Overview</h4>
-                  <div className="h-48 sm:h-64 lg:h-80">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={account.chartData}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis 
-                          dataKey="date" 
-                          tick={{ fontSize: 12 }}
-                          interval="preserveStartEnd"
-                        />
-                        <YAxis tick={{ fontSize: 12 }} />
-                        <Tooltip />
-                        <Line type="monotone" dataKey="total" stroke="#3b82f6" strokeWidth={2} />
-                        <Line type="monotone" dataKey="endBalance" stroke="#10b981" strokeWidth={2} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
+        {/* Charts Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          {/* Activity Chart */}
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200">
+            <h3 className="text-xl font-semibold mb-6 flex items-center">
+              <Activity className="w-6 h-6 mr-2 text-blue-600" />
+              7-Day Activity
+            </h3>
+            <div className="h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={activityData}>
+                  <defs>
+                    <linearGradient id="colorActivity" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.8}/>
+                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.1}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                  <XAxis dataKey="date" tick={{ fontSize: 12 }} stroke="#6b7280" />
+                  <YAxis tick={{ fontSize: 12 }} stroke="#6b7280" />
+                  <Tooltip />
+                  <Area
+                    type="monotone"
+                    dataKey="income"
+                    stroke="#3b82f6"
+                    strokeWidth={3}
+                    fill="url(#colorActivity)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
 
-                {/* Detailed Charts */}
-                {showDetailedCharts && (
-                  <div className="mt-6 sm:mt-10 space-y-6 sm:space-y-8">
-                    {(['startBalance', 'endBalance', 'total', 'unrealizedDelta', 'techFees', 'tradeFees'] as const).map((metric) => (
-                      <div key={metric}>
-                        <h4 className="text-sm sm:text-base font-semibold text-gray-900 mb-3 capitalize">
-                          {metric.replace(/([A-Z])/g, ' $1')}
-                        </h4>
-                        <div className="h-32 sm:h-48">
-                          <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart
-                              data={account.historicalData
-                                .slice()
-                                .reverse()
-                                .map((item) => ({
-                                  date: new Date(item.recordedAt).toLocaleString('en-US', {
-                                    month: 'short',
-                                    day: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  }),
-                                  value: Array.isArray(item[metric])
-                                    ? (item[metric] as number[]).reduce((a, b) => a + b, 0)
-                                    : (item[metric] as number),
-                                }))}
-                            >
-                              <CartesianGrid strokeDasharray="3 3" />
-                              <XAxis 
-                                dataKey="date" 
-                                tick={{ fontSize: 10 }}
-                                interval="preserveStartEnd"
-                              />
-                              <YAxis tick={{ fontSize: 10 }} />
-                              <Tooltip />
-                              <Area
-                                type="monotone"
-                                dataKey="value"
-                                stroke="#8884d8"
-                                fill="#8884d8"
-                                fillOpacity={0.3}
-                              />
-                            </AreaChart>
-                          </ResponsiveContainer>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+          {/* Top Performers */}
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200">
+            <h3 className="text-xl font-semibold mb-6 flex items-center">
+              <TrendingUp className="w-6 h-6 mr-2 text-green-600" />
+              Top Performers
+            </h3>
+            <div className="h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={topPerformersData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                                    <XAxis 
+                    dataKey="name" 
+                    tick={{ fontSize: 10 }} 
+                    angle={-45} 
+                    textAnchor="end" 
+                    interval={0} 
+                  />
+                  <YAxis />
+                  <Tooltip />
+                  <Bar dataKey="income" fill="#10b981" />
+                  <Bar dataKey="earnings" fill="#6366f1" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        {/* Withdrawals Pie Chart */}
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200 mb-8">
+          <h3 className="text-xl font-semibold mb-6 flex items-center">
+            <PieChart className="w-6 h-6 mr-2 text-purple-600" />
+            Withdrawals Status
+          </h3>
+          <div className="h-80">
+            <ResponsiveContainer>
+              <RechartsPieChart>
+                <Tooltip />
+                <Pie
+                  data={withdrawalStatusData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={100}
+                  label
+                >
+                  {withdrawalStatusData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  ))}
+                </Pie>
+              </RechartsPieChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Users Table */}
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200">
+          <div className="flex flex-col sm:flex-row justify-between items-center mb-6 gap-4">
+            <h3 className="text-xl font-semibold text-gray-800">Users Overview</h3>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:flex-none">
+                <Search className="w-4 h-4 absolute left-2 top-2.5 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search users..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-8 pr-3 py-2 border rounded-lg w-full sm:w-64 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
               </div>
-            ))}
-
-            {consolidatedData.length === 0 && (
-              <div className="text-center py-8 sm:py-12">
-                <FileText className="h-8 w-8 sm:h-12 sm:w-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="text-base sm:text-lg font-semibold text-gray-600 mb-2">No Data Available</h3>
-                <p className="text-sm sm:text-base text-gray-500">No performance data found for the selected criteria.</p>
+              <div className="relative">
+                <button
+                  className="flex items-center px-3 py-2 border rounded-lg text-sm bg-gray-50 hover:bg-gray-100"
+                  onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+                >
+                  <Filter className="w-4 h-4 mr-1" />
+                  Sort by {sortBy} 
+                  {sortOrder === 'asc' ? <ChevronUp className="w-4 h-4 ml-1" /> : <ChevronDown className="w-4 h-4 ml-1" />}
+                </button>
               </div>
-            )}
-          </>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left text-gray-600">
+              <thead className="bg-gray-50 text-gray-700 text-xs uppercase">
+                <tr>
+                  <th className="px-4 py-3">Name</th>
+                  <th className="px-4 py-3">Account</th>
+                  <th className="px-4 py-3">Income</th>
+                  <th className="px-4 py-3">Work</th>
+                  <th className="px-4 py-3">Balance</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredAndSortedUsers.map(user => (
+                  <tr key={user.profileId} className="border-b hover:bg-gray-50">
+                    <td className="px-4 py-3 font-medium text-gray-900">{user.profile.fullName}</td>
+                    <td className="px-4 py-3">{user.profile.accountNumber}</td>
+                    <td className="px-4 py-3 text-green-600">{formatCurrency(user.totalIncome)}</td>
+                    <td className="px-4 py-3">{user.totalWork.toLocaleString()}</td>
+                    <td className="px-4 py-3">{formatCurrency(user.currentBalance)}</td>
+                    <td className="px-4 py-3">
+                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${user.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>
+                        {user.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        onClick={() => {
+                          setSelectedUser(user);
+                          setShowUserModal(true);
+                        }}
+                        className="flex items-center gap-1 text-blue-600 hover:underline"
+                      >
+                        <Eye size={14} /> View
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {showUserModal && selectedUser && (
+          <UserModal user={selectedUser} onClose={() => setShowUserModal(false)} />
         )}
       </div>
     </div>
   );
 }
-                                

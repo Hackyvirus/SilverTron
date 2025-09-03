@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  // Await the params in Next.js 15
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  // ✅ Get withdrawal request id
   const { id } = await params;
   const withdrawalId = id;
 
@@ -15,6 +18,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
 
+    // ✅ Verify JWT
     const secret = new TextEncoder().encode(process.env.JWT_SECRET!);
     const { payload } = await jwtVerify(token, secret);
 
@@ -24,12 +28,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const adminId = payload.userId as string;
 
+    // ✅ Find withdrawal request + related user
     const existing = await prisma.withdrawalRequest.findUnique({
       where: { id: withdrawalId },
       include: {
         profile: {
           include: {
-            user: true, // We need user.id to notify
+            user: true, // we need user.id to notify
           },
         },
       },
@@ -46,17 +51,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const recipientId = existing.profile.user.id;
     let updated;
 
+    // ✅ Handle approval
     if (action === 'approve') {
       updated = await prisma.withdrawalRequest.update({
         where: { id: withdrawalId },
         data: {
           status: 'approved',
           reviewedAt: new Date(),
-          amount: amount ?? existing.amount,
+          amount: amount ?? existing.amount, // allow override if passed
         },
       });
 
-      // ✅ Send approval notification to user
+      // ❌ no longer mutate UserPerformance — keep withdrawals separate
+
+      // ✅ Notify user
       await prisma.notification.create({
         data: {
           type: 'Withdrawal Approval',
@@ -69,6 +77,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json(updated);
     }
 
+    // ✅ Handle rejection
     if (action === 'reject') {
       updated = await prisma.withdrawalRequest.update({
         where: { id: withdrawalId },
@@ -78,7 +87,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         },
       });
 
-      // ✅ Send rejection notification to user
       await prisma.notification.create({
         data: {
           type: 'Withdrawal Rejection',

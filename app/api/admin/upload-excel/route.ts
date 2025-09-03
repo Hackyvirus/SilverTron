@@ -64,7 +64,7 @@ const COLUMN_MAPPING: Record<string, string> = {
   'Adj Fees': 'adjFees',
   'Adj Net': 'adjNet',
   'Unrealized Δ': 'unrealizedDelta',
-  'Total Δ': 'total',
+  'Total Δ': 'totalWork',
   'Transfers': 'transfer',
   'End Cash': 'endCash',
   'End Unrealized': 'endUnrealized',
@@ -112,21 +112,37 @@ export async function POST(req: NextRequest) {
     let successCount = 0
     let skipCount = 0
 
-    // Fetch admin user (as sender of notifications)
     const adminUser = await prisma.user.findFirst({
-      where: {
-        profile: {
-          role: 'admin',
-        },
-      },
+      where: { profile: { role: 'admin' } },
     })
 
-    for (let i = 0; i < rawData.length; i++) {
-      const rawRow = rawData[i]
-      const row = cleanAndValidateRow(rawRow)
+    // 👉 Track balances in memory
+    const balances: Record<string, number> = {}
 
+    // 👉 Group rows by accountNumber
+    const grouped: Record<string, any[]> = {}
+    for (const rawRow of rawData) {
+      const row = cleanAndValidateRow(rawRow)
       const accountNumber = Number(row.accountNumber)
-      if (!accountNumber || isNaN(accountNumber)) {
+      if (!accountNumber || isNaN(accountNumber)) continue
+
+      if (!grouped[accountNumber]) grouped[accountNumber] = []
+      grouped[accountNumber].push(row)
+    }
+
+    // 👉 Process each account only once
+    for (const [accountNumberStr, rows] of Object.entries(grouped)) {
+      const accountNumber = Number(accountNumberStr)
+
+      let rowToUse: any
+      if (rows.length === 1) {
+        rowToUse = rows[0]
+      } else {
+        // pick the blank type row if exists
+        rowToUse = rows.find(r => !r.accountType || r.accountType.trim() === '') || rows[rows.length - 1]
+      }
+
+      if (!rowToUse) {
         skipCount++
         continue
       }
@@ -134,67 +150,109 @@ export async function POST(req: NextRequest) {
       const profile = await prisma.profile.findFirst({
         where: { accountNumber: String(accountNumber) },
       })
-
       if (!profile) {
         skipCount++
         continue
       }
 
-      const accountType = parseAccountType(row.accountType)
+      const accountType = parseAccountType(rowToUse.accountType)
       const model = getModelByType(accountType)
 
+      // ---- Save detailed performance ----
       const dataToInsert = {
         profileId: profile.id,
         recordedAt: new Date(),
         accountNumber,
         accountType,
-
-        orders: parseCurrency(row.orders),
-        fills: parseCurrency(row.fills),
-        qty: parseCurrency(row.qty),
-
-        startBalance: parseCurrency(row.startBalance),
-        startCash: parseCurrency(row.startCash),
-        startUnrealized: parseCurrency(row.startUnrealized),
-
-        stockLocate: parseCurrency(row.stockLocate),
-        techFees: parseCurrency(row.techFees),
-        adjFees: parseCurrency(row.adjFees),
-        unrealizedDelta: parseCurrency(row.unrealizedDelta),
-
-        total: parseCurrency(row.total),
-        cashInOut: parseCurrency(row.cashInOut),
-        transfer: parseCurrency(row.transfer),
-        endUnrealized: parseCurrency(row.endUnrealized),
-        endBalance: parseCurrency(row.endBalance),
-        endCash: parseCurrency(row.endCash),
-
-        net: parseCurrency(row.net),
-        tradeFees: parseCurrency(row.tradeFees),
-        adjNet: parseCurrency(row.adjNet),
-        gross: parseCurrency(row.gross),
-
-        comm: parseCurrency(row.comm),
-        ecnFee: parseCurrency(row.ecnFee),
-        sec: parseCurrency(row.sec),
-        orf: parseCurrency(row.orf),
-        cat: parseCurrency(row.cat),
-        taf: parseCurrency(row.taf),
-        nfa: parseCurrency(row.nfa),
-        nscc: parseCurrency(row.nscc),
-        acc: parseCurrency(row.acc),
-        clr: parseCurrency(row.clr),
-        misc: parseCurrency(row.misc),
-        feeDailyInterest: parseCurrency(row.feeDailyInterest),
-        feeDividends: parseCurrency(row.feeDividends),
-        feeMisc: parseCurrency(row.feeMisc),
-        feeShortInterest: parseCurrency(row.feeShortInterest),
+        orders: parseCurrency(rowToUse.orders),
+        fills: parseCurrency(rowToUse.fills),
+        qty: parseCurrency(rowToUse.qty),
+        startBalance: parseCurrency(rowToUse.startBalance),
+        startCash: parseCurrency(rowToUse.startCash),
+        startUnrealized: parseCurrency(rowToUse.startUnrealized),
+        stockLocate: parseCurrency(rowToUse.stockLocate),
+        techFees: parseCurrency(rowToUse.techFees),
+        adjFees: parseCurrency(rowToUse.adjFees),
+        unrealizedDelta: parseCurrency(rowToUse.unrealizedDelta),
+        total: parseCurrency(rowToUse.totalWork),
+        cashInOut: parseCurrency(rowToUse.cashInOut),
+        transfer: parseCurrency(rowToUse.transfer),
+        endUnrealized: parseCurrency(rowToUse.endUnrealized),
+        endBalance: parseCurrency(rowToUse.endBalance),
+        endCash: parseCurrency(rowToUse.endCash),
+        net: parseCurrency(rowToUse.net),
+        tradeFees: parseCurrency(rowToUse.tradeFees),
+        adjNet: parseCurrency(rowToUse.adjNet),
+        gross: parseCurrency(rowToUse.gross),
+        comm: parseCurrency(rowToUse.comm),
+        ecnFee: parseCurrency(rowToUse.ecnFee),
+        sec: parseCurrency(rowToUse.sec),
+        orf: parseCurrency(rowToUse.orf),
+        cat: parseCurrency(rowToUse.cat),
+        taf: parseCurrency(rowToUse.taf),
+        nfa: parseCurrency(rowToUse.nfa),
+        nscc: parseCurrency(rowToUse.nscc),
+        acc: parseCurrency(rowToUse.acc),
+        clr: parseCurrency(rowToUse.clr),
+        misc: parseCurrency(rowToUse.misc),
+        feeDailyInterest: parseCurrency(rowToUse.feeDailyInterest),
+        feeDividends: parseCurrency(rowToUse.feeDividends),
+        feeMisc: parseCurrency(rowToUse.feeMisc),
+        feeShortInterest: parseCurrency(rowToUse.feeShortInterest),
       }
 
       await (model as any).create({ data: dataToInsert })
       successCount++
 
-      // 🔔 Send notification to user
+      // ---- UserPerformance Ledger Calculation ----
+      const lastPerf = await prisma.userPerformance.findFirst({
+        where: { profileId: profile.id, accountNumber },
+        orderBy: { sequence: 'desc' },
+      })
+
+      const withdrawalRequest = await prisma.withdrawalRequest.findFirst({
+        where: {
+          profileId: profile.id,
+          status: "approved",
+        },
+        orderBy: { createdAt: "desc" },
+      })
+
+      let startSequence = lastPerf?.sequence ?? -1
+      const prevEndBalance = balances[profile.id] ?? 0
+      const totalWork = parseCurrency(rowToUse.totalWork || 0)
+      const share = profile.share ?? 0
+      const withdrawal = withdrawalRequest?.amount ? Math.floor(withdrawalRequest.amount) : 0
+
+      let income = 0
+      let endBalance = prevEndBalance
+
+      if (totalWork >= 0) {
+        income = Math.floor((totalWork * share) / 100)
+        endBalance = prevEndBalance + income - withdrawal
+      } else {
+        income = 0
+        endBalance = prevEndBalance + totalWork - withdrawal
+      }
+
+      startSequence++ // increment
+      await prisma.userPerformance.create({
+        data: {
+          profileId: profile.id,
+          accountNumber,
+          sequence: startSequence,
+          totalWork,
+          share,
+          income,
+          withdrawal,
+          endBalance,
+          recordedAt: new Date(),
+        },
+      })
+
+      balances[profile.id] = endBalance // update running balance
+
+      // ---- Send notification ----
       if (adminUser && profile.userId) {
         await prisma.notification.create({
           data: {

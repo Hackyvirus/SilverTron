@@ -15,15 +15,18 @@ const Login = () => {
   const [loading, setLoading] = useState(false)
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  const [loadingStep, setLoadingStep] = useState('')
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
     setLoading(true)
+    setLoadingStep('Authenticating user...')
 
     if (!identifier || !password) {
       setError('Email and Password are required')
       setLoading(false)
+      setLoadingStep('')
       return
     }
 
@@ -39,32 +42,45 @@ const Login = () => {
       if (!res.ok) {
         setError(data.message || 'Login failed')
         toast.error(data.message || 'Login failed')
+        setLoadingStep('')
       } else {
         if (!data.token) {
           setError('No token received from server')
           toast.error('Login failed - no token received')
+          setLoadingStep('')
           return
         }
 
+        setLoadingStep('Verifying credentials...')
         localStorage.setItem('token', data.token)
         const role = data?.user?.role
+        
+        setLoadingStep('Login successful! Redirecting...')
         toast.success('Login successful!')
 
-        if (role === 'admin') {
-          router.push('/dashboard/admin')
-        } else if (role === 'employee') {
-          router.push('/dashboard/user')
-        } else {
-          setError('Unknown user role')
-          toast.error('Unknown user role')
-        }
+        setTimeout(() => {
+          if (role === 'admin') {
+            setLoadingStep('Loading admin dashboard...')
+            router.push('/dashboard/admin')
+          } else if (role === 'employee') {
+            setLoadingStep('Loading user dashboard...')
+            router.push('/dashboard/user')
+          } else {
+            setError('Unknown user role')
+            toast.error('Unknown user role')
+            setLoadingStep('')
+          }
+        }, 1000)
       }
     } catch (err) {
       console.error('Login error:', err)
       setError('Something went wrong')
       toast.error('Something went wrong')
+      setLoadingStep('')
     } finally {
-      setLoading(false)
+      if (error || loadingStep === '') {
+        setLoading(false)
+      }
     }
   }
 
@@ -107,19 +123,35 @@ const Login = () => {
               disabled={loading}
               required
             />
-           
           </div>
 
-          {error && <p className="text-red-600 text-sm">{error}</p>}
+          {error && <p className="text-red-600 text-sm mb-2">{error}</p>}
+
+          {loadingStep && (
+            <div className="flex items-center gap-2 text-blue-600 my-3">
+              <div className="animate-spin h-4 w-4 border-2 border-blue-600 border-t-transparent rounded-full"></div>
+              <span className="text-sm">{loadingStep}</span>
+            </div>
+          )}
 
           <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? 'Logging in...' : 'Login'}
+            {loading ? (
+              <div className="flex items-center gap-2">
+                <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
+                {loadingStep.includes('Redirecting') || loadingStep.includes('Loading') ? 'Redirecting...' : 'Logging in...'}
+              </div>
+            ) : (
+              'Login'
+            )}
           </Button>
 
           <div className="text-center text-sm">
             <p>
               Don&apos;t have an account?{' '}
-              <Link href="/auth/user/register" className="text-[#1570EF] hover:underline">
+              <Link 
+                href="/auth/user/register" 
+                className={`text-[#1570EF] hover:underline ${loading ? 'pointer-events-none opacity-50' : ''}`}
+              >
                 Register
               </Link>
             </p>

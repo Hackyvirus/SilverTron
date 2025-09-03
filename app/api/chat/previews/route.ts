@@ -1,5 +1,4 @@
 // app/api/chat/previews/route.ts
-
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 
@@ -23,61 +22,82 @@ export async function GET(req: NextRequest) {
       orderBy: {
         timestamp: 'desc',
       },
+      include: {
+        sender: {
+          include: {
+            profile: true,
+          },
+        },
+        receiver: {
+          include: {
+            profile: true,
+          },
+        },
+      },
     })
 
-    const chatMap = new Map<string, {
-      userId: string
-      lastMessage: { message: string, timestamp: Date }
+    // Group messages by conversation (other user)
+    const conversationMap = new Map<string, {
+      otherUserId: string
+      lastMessage: any
       unreadCount: number
     }>()
 
-    for (const msg of messages) {
-      const otherUserId = msg.senderId === userId ? msg.receiverId : msg.senderId
-
-      if (!chatMap.has(otherUserId)) {
-        chatMap.set(otherUserId, {
-          userId: otherUserId,
-          lastMessage: {
-            message: msg.message,
-            timestamp: msg.timestamp,
+    for (const message of messages) {
+      const otherUserId = message.senderId === userId ? message.receiverId : message.senderId
+      
+      if (!conversationMap.has(otherUserId)) {
+        // Count unread messages for this conversation
+        const unreadCount = await prisma.chatMessage.count({
+          where: {
+            senderId: otherUserId,
+            receiverId: userId,
+            // Add a "read" field to your schema if you want proper read status
+            // For now, we'll just count all messages from the other user
           },
-          unreadCount: 0,
         })
-      }
 
-      if (msg.receiverId === userId) {
-        const chat = chatMap.get(otherUserId)!
-        chat.unreadCount += 1
+        conversationMap.set(otherUserId, {
+          otherUserId,
+          lastMessage: message,
+          unreadCount,
+        })
       }
     }
 
-    const previews = await Promise.all(
-      Array.from(chatMap.entries()).map(async ([otherUserId, chat]) => {
-        const profile = await prisma.profile.findUnique({
-          where: { userId: otherUserId },
-          select: {
-            userId: true,
-            fullName: true,
-            email: true,
-          },
+    // Convert to chat previews format
+    const chatPreviews = await Promise.all(
+      Array.from(conversationMap.values()).map(async (conv) => {
+        // Get the other user's profile
+        const otherProfile = await prisma.profile.findUnique({
+          where: { userId: conv.otherUserId },
         })
 
-        if (!profile) {
-          return null // or skip if preferred
-        }
+        if (!otherProfile) return null
 
         return {
-          profile, // <- frontend expects `preview.profile.fullName`
-          lastMessage: chat.lastMessage,
-          unreadCount: chat.unreadCount,
+          userId: conv.otherUserId,
+          profile: otherProfile,
+          lastMessage: {
+            id: conv.lastMessage.id,
+            senderId: conv.lastMessage.senderId,
+            receiverId: conv.lastMessage.receiverId,
+            message: conv.lastMessage.message,
+            timestamp: conv.lastMessage.timestamp,
+            senderProfile: conv.lastMessage.sender.profile,
+            receiverProfile: conv.lastMessage.receiver.profile,
+          },
+          unreadCount: conv.unreadCount,
         }
       })
     )
 
-    // Remove null values if any profiles weren't found
-    const filteredPreviews = previews.filter(Boolean)
+    // Filter out null values and sort by latest message timestamp
+    const validPreviews = chatPreviews
+      .filter(preview => preview !== null)
+      .sort((a, b) => new Date(b!.lastMessage.timestamp).getTime() - new Date(a!.lastMessage.timestamp).getTime())
 
-    return NextResponse.json(filteredPreviews)
+    return NextResponse.json(validPreviews)
   } catch (error) {
     console.error('❌ Failed to load chat previews:', error)
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })

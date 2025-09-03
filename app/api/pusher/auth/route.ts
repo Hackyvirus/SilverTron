@@ -1,30 +1,47 @@
 import { NextRequest, NextResponse } from 'next/server'
-import Pusher from 'pusher'
-
-// Init Pusher
-const pusher = new Pusher({
-  appId: process.env.PUSHER_APP_ID!,
-  key: process.env.NEXT_PUBLIC_PUSHER_KEY!,
-  secret: process.env.PUSHER_SECRET!,
-  cluster: process.env.NEXT_PUBLIC_PUSHER_CLUSTER!,
-  useTLS: true,
-})
+import { pusherServer } from '@/lib/pusher-server'
+import { jwtVerify } from 'jose'
+import { getTokenFromCookie } from '@/lib/utils'
+import { JWT_SECRET } from '@/lib/constants'
 
 export async function POST(req: NextRequest) {
-  const body = await req.json()
-  const { socket_id, channel_name } = body
-
-  // ✅ Optional: Add your own auth logic here (e.g. Supabase or NextAuth session check)
-
-  if (!socket_id || !channel_name) {
-    return NextResponse.json({ error: 'Missing socket_id or channel_name' }, { status: 400 })
-  }
-
   try {
-    const authResponse = pusher.authenticate(socket_id, channel_name)
-    return NextResponse.json(authResponse)
-  } catch (err) {
-    console.error('Pusher auth error:', err)
-    return NextResponse.json({ error: 'Pusher auth failed' }, { status: 500 })
+    // Get token from cookies
+    const token = getTokenFromCookie(req)
+    if (!token) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    // Verify token
+    const { payload } = await jwtVerify(token, JWT_SECRET)
+    const userId = payload.userId as string
+
+    const body = await req.text()
+    const params = new URLSearchParams(body)
+    const socketId = params.get('socket_id')
+    const channel = params.get('channel_name')
+
+    if (!socketId || !channel) {
+      return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 })
+    }
+
+    // Check if user is authorized for this channel
+    const expectedChannel = `private-user-${userId}`
+    if (channel !== expectedChannel) {
+      return NextResponse.json({ error: 'Unauthorized for this channel' }, { status: 403 })
+    }
+
+    // Authenticate the user for the channel
+    const auth = pusherServer.authenticate(socketId, channel, {
+      user_id: userId,
+      user_info: {
+        id: userId,
+      },
+    })
+
+    return NextResponse.json(auth)
+  } catch (error) {
+    console.error('Pusher auth error:', error)
+    return NextResponse.json({ error: 'Authentication failed' }, { status: 401 })
   }
 }

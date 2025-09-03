@@ -92,8 +92,8 @@ export default function ChatbotPage() {
   }
 
   return (
-    <div className="bg-gray-50 min-h-screen p-6">
-      <Card className="max-w-4xl mx-auto flex flex-col h-[90vh] shadow-md border rounded-2xl">
+    <div className="bg-gray-50 p-6">
+      <Card className="max-w-4xl mx-auto flex flex-col h-[70vh] shadow-md border rounded-2xl">
         <CardContent className="flex-1 overflow-y-auto p-6 space-y-4">
           {messages.map((msg, idx) => (
             <div

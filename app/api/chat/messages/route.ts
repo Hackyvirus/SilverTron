@@ -1,3 +1,4 @@
+
 // app/api/chat/messages/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
@@ -8,8 +9,8 @@ export async function GET(req: NextRequest) {
   const currentUserId = searchParams.get('currentUserId') // Current user's ID
 
   if (!userId || !currentUserId) {
-    return NextResponse.json({ 
-      error: 'Missing userId or currentUserId' 
+    return NextResponse.json({
+      error: 'Missing userId or currentUserId'
     }, { status: 400 })
   }
 
@@ -27,8 +28,8 @@ export async function GET(req: NextRequest) {
       },
       include: {
         sender: {
-          select: { 
-            id: true, 
+          select: {
+            id: true,
             profile: {
               select: {
                 id: true,
@@ -39,12 +40,12 @@ export async function GET(req: NextRequest) {
                 role: true,
                 photoFileName: true,
               }
-            }
+            },
           },
         },
         receiver: {
-          select: { 
-            id: true, 
+          select: {
+            id: true,
             profile: {
               select: {
                 id: true,
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest) {
                 role: true,
                 photoFileName: true,
               }
-            }
+            },
           },
         },
       },
@@ -75,8 +76,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(transformedMessages)
   } catch (error) {
     console.error('❌ Failed to fetch messages:', error)
-    return NextResponse.json({ 
-      error: 'Internal Server Error' 
+    return NextResponse.json({
+      error: 'Internal Server Error'
     }, { status: 500 })
   }
 }
