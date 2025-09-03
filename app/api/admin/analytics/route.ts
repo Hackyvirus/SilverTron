@@ -134,7 +134,6 @@ export async function GET(req: NextRequest) {
                 totalWork: r.totalWork ?? 0,
                 share: r.share ?? profile.share ?? 0,
                 income: r.income ?? 0,
-                withdrawal: r.withdrawal ?? 0,
                 endBalance: r.endBalance ?? 0,
             }));
 

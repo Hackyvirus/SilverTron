@@ -244,7 +244,6 @@ export async function POST(req: NextRequest) {
           totalWork,
           share,
           income,
-          withdrawal,
           endBalance,
           recordedAt: new Date(),
         },
