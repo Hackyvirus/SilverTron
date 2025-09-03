@@ -1,8 +1,8 @@
 -- CreateEnum
-CREATE TYPE "AccountType" AS ENUM ('Eq', 'Op', 'In', 'Total');
+CREATE TYPE "public"."AccountType" AS ENUM ('Eq', 'Op', 'In', 'Total');
 
 -- CreateTable
-CREATE TABLE "User" (
+CREATE TABLE "public"."User" (
     "id" TEXT NOT NULL,
     "email" TEXT NOT NULL,
     "passwordHash" TEXT NOT NULL,
@@ -11,7 +11,7 @@ CREATE TABLE "User" (
 );
 
 -- CreateTable
-CREATE TABLE "Profile" (
+CREATE TABLE "public"."Profile" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "email" TEXT NOT NULL,
@@ -38,7 +38,7 @@ CREATE TABLE "Profile" (
 );
 
 -- CreateTable
-CREATE TABLE "WithdrawalRequest" (
+CREATE TABLE "public"."WithdrawalRequest" (
     "id" TEXT NOT NULL,
     "profileId" TEXT NOT NULL,
     "amount" DOUBLE PRECISION NOT NULL,
@@ -51,7 +51,7 @@ CREATE TABLE "WithdrawalRequest" (
 );
 
 -- CreateTable
-CREATE TABLE "ChatMessage" (
+CREATE TABLE "public"."ChatMessage" (
     "id" TEXT NOT NULL,
     "senderId" TEXT NOT NULL,
     "receiverId" TEXT NOT NULL,
@@ -62,7 +62,7 @@ CREATE TABLE "ChatMessage" (
 );
 
 -- CreateTable
-CREATE TABLE "AiChatHistory" (
+CREATE TABLE "public"."AiChatHistory" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "role" TEXT NOT NULL,
@@ -73,7 +73,7 @@ CREATE TABLE "AiChatHistory" (
 );
 
 -- CreateTable
-CREATE TABLE "OnboardingRequest" (
+CREATE TABLE "public"."OnboardingRequest" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "email" TEXT NOT NULL,
@@ -98,7 +98,7 @@ CREATE TABLE "OnboardingRequest" (
 );
 
 -- CreateTable
-CREATE TABLE "Notification" (
+CREATE TABLE "public"."Notification" (
     "id" TEXT NOT NULL,
     "type" TEXT NOT NULL,
     "message" TEXT NOT NULL,
@@ -111,12 +111,12 @@ CREATE TABLE "Notification" (
 );
 
 -- CreateTable
-CREATE TABLE "EquityPerformance" (
+CREATE TABLE "public"."EquityPerformance" (
     "id" TEXT NOT NULL,
     "profileId" TEXT NOT NULL,
     "recordedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "accountNumber" INTEGER NOT NULL,
-    "accountType" "AccountType" NOT NULL,
+    "accountType" "public"."AccountType" NOT NULL,
     "orders" INTEGER NOT NULL,
     "fills" INTEGER NOT NULL,
     "qty" INTEGER NOT NULL,
@@ -160,12 +160,12 @@ CREATE TABLE "EquityPerformance" (
 );
 
 -- CreateTable
-CREATE TABLE "OptionsPerformance" (
+CREATE TABLE "public"."OptionsPerformance" (
     "id" TEXT NOT NULL,
     "profileId" TEXT NOT NULL,
     "recordedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "accountNumber" INTEGER NOT NULL,
-    "accountType" "AccountType" NOT NULL,
+    "accountType" "public"."AccountType" NOT NULL,
     "orders" INTEGER NOT NULL,
     "fills" INTEGER NOT NULL,
     "qty" INTEGER NOT NULL,
@@ -209,12 +209,12 @@ CREATE TABLE "OptionsPerformance" (
 );
 
 -- CreateTable
-CREATE TABLE "IntradayPerformance" (
+CREATE TABLE "public"."IntradayPerformance" (
     "id" TEXT NOT NULL,
     "profileId" TEXT NOT NULL,
     "recordedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "accountNumber" INTEGER NOT NULL,
-    "accountType" "AccountType" NOT NULL,
+    "accountType" "public"."AccountType" NOT NULL,
     "orders" INTEGER NOT NULL,
     "fills" INTEGER NOT NULL,
     "qty" INTEGER NOT NULL,
@@ -258,12 +258,12 @@ CREATE TABLE "IntradayPerformance" (
 );
 
 -- CreateTable
-CREATE TABLE "TotalPerformance" (
+CREATE TABLE "public"."TotalPerformance" (
     "id" TEXT NOT NULL,
     "profileId" TEXT NOT NULL,
     "recordedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "accountNumber" INTEGER NOT NULL,
-    "accountType" "AccountType" NOT NULL,
+    "accountType" "public"."AccountType" NOT NULL,
     "orders" INTEGER NOT NULL,
     "fills" INTEGER NOT NULL,
     "qty" INTEGER NOT NULL,
@@ -306,50 +306,65 @@ CREATE TABLE "TotalPerformance" (
     CONSTRAINT "TotalPerformance_pkey" PRIMARY KEY ("id")
 );
 
--- CreateIndex
-CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
+-- CreateTable
+CREATE TABLE "public"."UserPerformance" (
+    "id" TEXT NOT NULL,
+    "profileId" TEXT NOT NULL,
+    "recordedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "sequence" INTEGER NOT NULL,
+    "accountNumber" INTEGER NOT NULL,
+    "totalWork" INTEGER NOT NULL,
+    "share" INTEGER NOT NULL,
+    "income" INTEGER NOT NULL,
+    "endBalance" INTEGER NOT NULL,
+
+    CONSTRAINT "UserPerformance_pkey" PRIMARY KEY ("id")
+);
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Profile_userId_key" ON "Profile"("userId");
+CREATE UNIQUE INDEX "User_email_key" ON "public"."User"("email");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Profile_email_key" ON "Profile"("email");
+CREATE UNIQUE INDEX "Profile_userId_key" ON "public"."Profile"("userId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "OnboardingRequest_userId_key" ON "OnboardingRequest"("userId");
+CREATE UNIQUE INDEX "Profile_email_key" ON "public"."Profile"("email");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "OnboardingRequest_userId_key" ON "public"."OnboardingRequest"("userId");
 
 -- AddForeignKey
-ALTER TABLE "Profile" ADD CONSTRAINT "Profile_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."Profile" ADD CONSTRAINT "Profile_userId_fkey" FOREIGN KEY ("userId") REFERENCES "public"."User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WithdrawalRequest" ADD CONSTRAINT "WithdrawalRequest_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "Profile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."WithdrawalRequest" ADD CONSTRAINT "WithdrawalRequest_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "public"."Profile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ChatMessage" ADD CONSTRAINT "ChatMessage_receiverId_fkey" FOREIGN KEY ("receiverId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."ChatMessage" ADD CONSTRAINT "ChatMessage_receiverId_fkey" FOREIGN KEY ("receiverId") REFERENCES "public"."User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ChatMessage" ADD CONSTRAINT "ChatMessage_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."ChatMessage" ADD CONSTRAINT "ChatMessage_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "public"."User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "AiChatHistory" ADD CONSTRAINT "AiChatHistory_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."AiChatHistory" ADD CONSTRAINT "AiChatHistory_userId_fkey" FOREIGN KEY ("userId") REFERENCES "public"."User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "OnboardingRequest" ADD CONSTRAINT "OnboardingRequest_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."OnboardingRequest" ADD CONSTRAINT "OnboardingRequest_userId_fkey" FOREIGN KEY ("userId") REFERENCES "public"."User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Notification" ADD CONSTRAINT "Notification_recipientId_fkey" FOREIGN KEY ("recipientId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."Notification" ADD CONSTRAINT "Notification_recipientId_fkey" FOREIGN KEY ("recipientId") REFERENCES "public"."User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Notification" ADD CONSTRAINT "Notification_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."Notification" ADD CONSTRAINT "Notification_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "public"."User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "EquityPerformance" ADD CONSTRAINT "EquityPerformance_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "Profile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."EquityPerformance" ADD CONSTRAINT "EquityPerformance_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "public"."Profile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "OptionsPerformance" ADD CONSTRAINT "OptionsPerformance_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "Profile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."OptionsPerformance" ADD CONSTRAINT "OptionsPerformance_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "public"."Profile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "IntradayPerformance" ADD CONSTRAINT "IntradayPerformance_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "Profile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."IntradayPerformance" ADD CONSTRAINT "IntradayPerformance_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "public"."Profile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "TotalPerformance" ADD CONSTRAINT "TotalPerformance_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "Profile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "public"."TotalPerformance" ADD CONSTRAINT "TotalPerformance_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "public"."Profile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
